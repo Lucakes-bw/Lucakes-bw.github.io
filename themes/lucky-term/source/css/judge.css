@@ -47,10 +47,11 @@ body.is-ide .site-header .wrap { max-width: none; padding: 0 22px; }
 .ide-pane {
   display: flex; flex-direction: column;
   min-height: 0; min-width: 0;
-  background: var(--panel);
+  background: var(--panel-solid, var(--panel));
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 18px;
   overflow: hidden;
+  box-shadow: var(--shadow);
 }
 .ide-right { display: grid; grid-template-rows: minmax(0, 1fr) 6px minmax(0, var(--ide-console)); min-height: 0; min-width: 0; }
 .ide-gutter { position: relative; touch-action: none; }

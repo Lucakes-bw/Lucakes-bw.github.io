@@ -10,47 +10,52 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 隐私模式下忽略 */ } }
   };
 
-  /* ---------- 配色方案 ---------- */
-  // 首屏的方案由 head 里的脚本设好；这里负责切换、预览和菜单
+  /* ---------- 双模液态玻璃外观（液态深色 / 液态浅色 / 跟随系统） ---------- */
   const html = document.documentElement;
-  const SCHEMES = window.LT.schemes;
-  const schemeById = new Map(SCHEMES.list.map(s => [s.id, s]));
-  let savedScheme = html.getAttribute('data-scheme');
+  const SCHEMES = window.LT.schemes || { light: 'liquid-light', dark: 'liquid-dark', list: [] };
+  const schemeById = new Map((SCHEMES.list || []).map(s => [s.id, s]));
+  const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+  let savedPref = html.getAttribute('data-pref') || 'auto';
 
-  function applyScheme(id) {
-    const s = schemeById.get(id);
-    if (!s) return;
-    html.setAttribute('data-scheme', id);
-    html.setAttribute('data-theme', s.mode);
-    $$('[data-scheme-toggle]').forEach(el => { el.title = `配色：${s.name}`; });
-    $$('.scheme-item').forEach(li => li.setAttribute('aria-selected', String(li.dataset.schemeId === id)));
-    const meta = $('meta[name="theme-color"]');
-    if (meta) meta.content = getComputedStyle(html).getPropertyValue('--bg').trim();
+  function resolvePref(pref) {
+    if (pref === SCHEMES.dark || pref === SCHEMES.light) return pref;
+    return SCHEMES[darkMQ.matches ? 'dark' : 'light'];
   }
-  // 预览只换颜色；setScheme 才保存，并同步评论区
-  function setScheme(id) {
-    if (!schemeById.has(id)) return;
-    applyScheme(id);
-    savedScheme = id;
-    try { localStorage.setItem('lt-scheme', id); } catch (e) { /* ignore */ }
+
+  function applyScheme(pref) {
+    const validPref = schemeById.has(pref) ? pref : 'auto';
+    const activeId = resolvePref(validPref);
+    const mode = activeId === SCHEMES.dark ? 'dark' : 'light';
+    const info = schemeById.get(validPref) || { name: mode === 'dark' ? '液态深色' : '液态浅色' };
+    html.setAttribute('data-pref', validPref);
+    html.setAttribute('data-scheme', activeId);
+    html.setAttribute('data-theme', mode);
+    $$('[data-scheme-toggle]').forEach(el => { el.title = `外观：${info.name}`; });
+    $$('.scheme-item').forEach(li => li.setAttribute('aria-selected', String(li.dataset.schemeId === validPref)));
+    const meta = $('meta[name="theme-color"]');
+    if (meta) meta.content = mode === 'dark' ? '#040814' : '#f3f6fb';
+  }
+
+  function setScheme(pref) {
+    const validPref = schemeById.has(pref) ? pref : 'auto';
+    applyScheme(validPref);
+    savedPref = validPref;
+    try { localStorage.setItem('lt-scheme', validPref); } catch (e) { /* ignore */ }
     const frame = $('iframe.giscus-frame');
     if (frame) frame.contentWindow.postMessage({ giscus: { setConfig: { theme: giscusTheme() } } }, 'https://giscus.app');
   }
-  const revertScheme = () => { if (html.getAttribute('data-scheme') !== savedScheme) applyScheme(savedScheme); };
-  applyScheme(savedScheme);
+  const revertScheme = () => { if (html.getAttribute('data-pref') !== savedPref) applyScheme(savedPref); };
+  applyScheme(savedPref);
 
-  // 没手动选过时跟随系统深浅色
-  const darkMQ = matchMedia('(prefers-color-scheme: dark)');
   const followSystem = () => {
-    let picked = null;
-    try { picked = localStorage.getItem('lt-scheme'); } catch (e) { /* ignore */ }
-    if (picked) return;
-    savedScheme = SCHEMES[darkMQ.matches ? 'dark' : 'light'];
-    applyScheme(savedScheme);
+    if (savedPref !== 'auto') return;
+    applyScheme('auto');
+    const frame = $('iframe.giscus-frame');
+    if (frame) frame.contentWindow.postMessage({ giscus: { setConfig: { theme: giscusTheme() } } }, 'https://giscus.app');
   };
   if (darkMQ.addEventListener) darkMQ.addEventListener('change', followSystem);
 
-  /* 全站统一为 iOS 风格：仅在页面包含代码、IDE 或演示组件时加载等宽字体 */
+  /* 全站统一为苹果液态玻璃风格：仅在页面包含代码、IDE 或演示组件时预加载等宽字体 */
   html.setAttribute('data-ui', 'ios');
   if ($('pre, code, .ide, .dsviz')) window.LT.loadMono();
 
@@ -60,12 +65,7 @@
     const menu = $('[data-scheme-menu]', picker);
     const list = $('.scheme-list', menu);
     const items = $$('.scheme-item', menu);
-    const moreBtn = $('[data-scheme-more]', menu);
     let cur = -1;
-    // 不常用的配色收在「更多配色」里；方向键只在看得见的几项之间移动
-    const visible = () => items.filter(li => !(list.classList.contains('is-collapsed') && li.classList.contains('is-extra')));
-    const expand = () => { list.classList.remove('is-collapsed'); if (moreBtn) moreBtn.parentNode.hidden = true; };
-    if (moreBtn) moreBtn.addEventListener('click', () => { expand(); list.focus(); });
 
     const highlight = (i, preview) => {
       cur = i;
@@ -77,9 +77,8 @@
     const openMenu = () => {
       menu.hidden = false;
       toggle.setAttribute('aria-expanded', 'true');
-      const i = items.findIndex(li => li.dataset.schemeId === savedScheme);
-      if (i >= 0 && items[i].classList.contains('is-extra')) expand();   // 正在用的方案收在里面时直接展开
-      highlight(i, false);
+      const i = items.findIndex(li => li.dataset.schemeId === savedPref);
+      highlight(i >= 0 ? i : 0, false);
       list.focus();
     };
     const closeMenu = (commit) => {
@@ -95,16 +94,13 @@
       li.addEventListener('mouseenter', () => highlight(i, true));
       li.addEventListener('click', () => { highlight(i, false); closeMenu(true); toggle.focus(); });
     });
-    // 鼠标移出列表就恢复，键盘选中的那项留到 Enter 再说
-    list.addEventListener('mouseleave', () => { highlight(items.findIndex(li => li.dataset.schemeId === savedScheme), false); revertScheme(); });
+    list.addEventListener('mouseleave', () => { highlight(items.findIndex(li => li.dataset.schemeId === savedPref), false); revertScheme(); });
     list.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const d = e.key === 'ArrowDown' ? 1 : -1;
-        const vis = visible();
-        const at = vis.indexOf(items[cur]);
-        const next = vis[at < 0 ? (d > 0 ? 0 : vis.length - 1) : (at + d + vis.length) % vis.length];
-        highlight(items.indexOf(next), true);
+        const next = cur < 0 ? (d > 0 ? 0 : items.length - 1) : (cur + d + items.length) % items.length;
+        highlight(next, true);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         closeMenu(true);
@@ -275,32 +271,57 @@
       updateMarkBox();
       let scheme = null;
       try { scheme = localStorage.getItem('lt-scheme'); } catch (e) { /* ignore */ }
-      if (scheme && scheme !== savedScheme && schemeById.has(scheme)) { savedScheme = scheme; applyScheme(scheme); }
+      if (scheme && scheme !== savedPref && schemeById.has(scheme)) { savedPref = scheme; applyScheme(scheme); }
       html.setAttribute('data-ui', 'ios');
     }, { once: true });
   }
 
-  /* ---------- 首页：学习记录（热力图、学习动态、成就） ----------
-     一次「学习」= 读完一篇文章，或在刷题里通过一道题；数据都只在本机浏览器里 */
+  /* ---------- 首页刷题进度条立即更新（不依赖弹窗打开） ---------- */
+  (function renderHomeProblemStats() {
+    const pbState = store.get('lt-pb-state', {});
+    const pbNodes = $$('[data-problems]');
+    if (!pbNodes.length) return;
+    let validSlugs = null;
+    const pbEl = $('#problems-data');
+    if (pbEl) {
+      try { validSlugs = new Set(JSON.parse(pbEl.textContent).map(p => p.slug)); } catch (e) {}
+    }
+    const solved = Object.keys(pbState).filter(k => pbState[k] && pbState[k].status === 'ac' && (!validSlugs || validSlugs.has(k))).length;
+    pbNodes.forEach(card => {
+      const total = Number(card.dataset.problems) || 0;
+      const n = $('[data-pb-count]', card), fill = $('[data-pb-fill]', card);
+      if (n) n.textContent = solved;
+      if (fill) fill.style.width = (total ? solved / total * 100 : 0) + '%';
+    });
+  })();
+
+  /* ---------- 头像悬停液态玻璃学习足迹面板（全站可用：热力图、学习动态、成就） ----------
+     鼠标移入头像自动显现，移出延时收起；移动端或键盘支持点击展开；非首页按需加载 /footprint.json */
+  const fpHub = $('[data-footprint-hub]');
+  const fpTrigger = $('[data-footprint-trigger]');
+  const fpPopover = $('[data-footprint-popover]');
   const calEl = $('[data-cal]');
-  if (calEl) {
+  let fpRendered = false;
+  let fpLoading = null;
+
+  function renderFootprint(data) {
+    if (!calEl || fpRendered) return;
+    fpRendered = true;
     const DAY = 864e5;
     const pad = n => String(n).padStart(2, '0');
     const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
     const startOfDay = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
-    const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };   // 跨夏令时也按日历日走
+    const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); };
     const fmtDay = t => { const d = new Date(t); return `${d.getMonth() + 1} 月 ${d.getDate()} 日`; };
-    const readJSON = id => { try { return JSON.parse($('#' + id).textContent); } catch (e) { return []; } };
 
-    const posts = readJSON('posts-data');
-    const problems = readJSON('problems-data');
-    const series = readJSON('series-data');
+    const posts = data.posts || [];
+    const problems = data.problems || [];
+    const series = data.series || [];
     const postByUrl = new Map(posts.map(p => [p.url, p]));
     const pbBySlug = new Map(problems.map(p => [p.slug, p]));
     const seriesByName = new Map(series.map(s => [s.name, s]));
     const pbState = store.get('lt-pb-state', {});
 
-    // 带时间的学习事件，新的在前
     const events = [];
     readSet.forEach(url => {
       const post = postByUrl.get(url);
@@ -323,7 +344,6 @@
     const perDay = new Map();
     events.forEach(e => { const k = dayKey(e.at); perDay.set(k, (perDay.get(k) || 0) + 1); });
 
-    // 刷题卡片上的进度
     const solved = Object.keys(pbState).filter(k => pbState[k] && pbState[k].status === 'ac' && pbBySlug.has(k)).length;
     $$('[data-problems]').forEach(card => {
       const total = Number(card.dataset.problems) || 0;
@@ -332,7 +352,6 @@
       if (fill) fill.style.width = (total ? solved / total * 100 : 0) + '%';
     });
 
-    /* 热力图：和 GitHub 一样一列一周、周日在最上面 */
     const level = n => (n <= 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : n <= 5 ? 3 : 4);
     const WEEKDAY = ['', '周一', '', '周三', '', '周五', ''];
     const titleEl = $('[data-contrib-title]');
@@ -351,43 +370,41 @@
     function renderCalendar() {
       const b = bounds(range);
       const today = startOfDay(Date.now());
-      const first = addDays(b.from, -new Date(b.from).getDay());          // 往前退到周日
+      const first = addDays(b.from, -new Date(b.from).getDay());
       const last = b.end || b.to;
-      // 星期一列在窄屏横向滚动时固定在左边，每一行（含月份行）都要有一块遮住滚过来的格子
-      let html = '<span class="gh-cal-day" style="grid-row:1"></span>' + WEEKDAY.map((w, i) => `<span class="gh-cal-day" style="grid-row:${i + 2}">${w}</span>`).join('');
+      let markup = '<span class="gh-cal-day" style="grid-row:1"></span>' + WEEKDAY.map((w, i) => `<span class="gh-cal-day" style="grid-row:${i + 2}">${w}</span>`).join('');
       let col = 2, total = 0, lastMonth = -1;
       for (let t = first; t <= last; t = addDays(t, 7), col++) {
-        // 月份标签：这一列在范围内的第一天换了月就标一次；第一列太靠月底就不标，免得和下一列挤在一起
         const head = Math.max(t, b.from);
         const hd = new Date(head);
         if (hd.getMonth() !== lastMonth) {
-          if (col > 2 || hd.getDate() <= 14) html += `<span class="gh-cal-month" style="grid-column:${col} / span 4">${hd.getMonth() + 1} 月</span>`;
+          if (col > 2 || hd.getDate() <= 14) markup += `<span class="gh-cal-month" style="grid-column:${col} / span 4">${hd.getMonth() + 1} 月</span>`;
           lastMonth = hd.getMonth();
         }
         for (let i = 0; i < 7; i++) {
           const d = addDays(t, i);
           if (d < b.from || d > last) continue;
-          if (d > today) { html += `<i class="is-future" style="grid-column:${col};grid-row:${i + 2}"></i>`; continue; }
+          if (d > today) { markup += `<i class="is-future" style="grid-column:${col};grid-row:${i + 2}"></i>`; continue; }
           const n = d >= b.from && d <= b.to ? perDay.get(dayKey(d)) || 0 : 0;
           total += n;
-          html += `<i class="l${level(n)}" style="grid-column:${col};grid-row:${i + 2}" title="${n ? `${n} 次学习` : '没有学习记录'} · ${fmtDay(d)}"></i>`;
+          markup += `<i class="l${level(n)}" style="grid-column:${col};grid-row:${i + 2}" title="${n ? `${n} 次学习` : '没有学习记录'} · ${fmtDay(d)}"></i>`;
         }
       }
       calEl.style.setProperty('--weeks', col - 2);
-      calEl.innerHTML = html;
-      titleEl.textContent = events.length ? `${b.label}有 ${total} 次学习记录` : '学习记录';
-      if (range === 'last') scrollEl.scrollLeft = scrollEl.scrollWidth;
+      calEl.innerHTML = markup;
+      if (titleEl) titleEl.textContent = events.length ? `${b.label}有 ${total} 次学习记录` : '学习热力图';
+      if (scrollEl && range === 'last') requestAnimationFrame(() => { scrollEl.scrollLeft = scrollEl.scrollWidth; });
     }
 
     function renderYears() {
+      if (!yearsEl) return;
       const years = new Set([new Date().getFullYear()]);
       events.forEach(e => years.add(new Date(e.at).getFullYear()));
       const items = ['last', ...Array.from(years).sort((a, b) => b - a)];
-      yearsEl.innerHTML = items.map(y => `<li><button type="button" data-year="${y}" aria-pressed="${y === range || String(y) === range}">${y === 'last' ? '最近一年' : y}</button></li>`).join('');
+      yearsEl.innerHTML = items.map(y => `<li><button type="button" data-year="${y}" aria-pressed="${y === range || String(y) === range}">${y === 'last' ? '近一年' : y}</button></li>`).join('');
     }
 
-    /* 学习动态：按月分组，每月里分「读完文章」「通过题目」「开始阅读的专栏」 */
-    const firstReadOf = new Map();                                       // 专栏名 → 第一次读完其中一篇的时间
+    const firstReadOf = new Map();
     events.slice().reverse().forEach(e => { if (e.type === 'read' && e.post.series && !firstReadOf.has(e.post.series)) firstReadOf.set(e.post.series, e.at); });
     let monthsShown = 2;
 
@@ -397,11 +414,17 @@
       return s ? `${dot}<a href="${esc(s.url)}">${esc(name)}</a>` : `${dot}<span>${esc(name || '其他文章')}</span>`;
     }
 
+    const ICON_READ = '<svg viewBox="0 0 16 16" width="15" height="15"><path d="M2 3.2c2-.8 4-.8 6 .6 2-1.4 4-1.4 6-.6v9.6c-2-.8-4-.8-6 .6-2-1.4-4-1.4-6-.6zM8 3.8v9.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+    const ICON_AC = '<svg viewBox="0 0 16 16" width="15" height="15"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ICON_CODE = '<svg viewBox="0 0 16 16" width="15" height="15"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5M9 3l-2 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const ICON_REPO = '<svg viewBox="0 0 16 16" width="15" height="15"><path d="M3 13V3.2C3 2.5 3.6 2 4.3 2H13v9.5H4.4C3.6 11.5 3 12.1 3 13zm0 0c0 .7.6 1.2 1.4 1.2H13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+
     function renderActivity() {
+      if (!activityEl) return;
       const b = bounds(range);
       const list = events.filter(e => e.at >= b.from && e.at < addDays(b.end || b.to, 1));
       if (!list.length) {
-        activityEl.innerHTML = `<div class="gh-act-empty">${events.length ? `${esc(b.label)}没有学习记录。` : '还没有学习记录。读完一篇文章（滚到文末或点「标记为已读」），在刷题里通过一道题，或者跟练通过一段代码，这里就会出现第一格。'}</div>`;
+        activityEl.innerHTML = `<div class="gh-act-empty">${events.length ? `${esc(b.label)}没有学习记录。` : '读完一篇文章、通过一道刷题或代码跟练，这里就会亮起第一格热力图与学习足迹。'}</div>`;
         return;
       }
       const months = new Map();
@@ -411,27 +434,27 @@
         months.get(k).push(e);
       });
       const keys = Array.from(months.keys());
-      let html = '';
+      let markup = '';
       keys.slice(0, monthsShown).forEach(k => {
         const evs = months.get(k);
         const reads = evs.filter(e => e.type === 'read');
         const acs = evs.filter(e => e.type === 'ac');
         const pcs = evs.filter(e => e.type === 'practice');
-        html += `<div class="gh-act-month"><h3><span>${k}</span></h3>`;
+        markup += `<div class="gh-act-month"><h3><span>${k}</span></h3>`;
         if (reads.length) {
           const bySeries = new Map();
           reads.forEach(e => bySeries.set(e.post.series, (bySeries.get(e.post.series) || 0) + 1));
           const rows = Array.from(bySeries).sort((a, b) => b[1] - a[1]);
           const max = rows[0][1];
-          html += `<div class="gh-act-item"><span class="gh-act-icon">${ICON_READ}</span><div class="gh-act-body">
+          markup += `<div class="gh-act-item"><span class="gh-act-icon">${ICON_READ}</span><div class="gh-act-body">
             <p class="gh-act-head">读完 ${reads.length} 篇文章，涉及 ${rows.length} 个专栏</p>
             <ul class="gh-act-rows">${rows.map(([name, n]) => `<li><span class="gh-act-name">${seriesLink(name)}</span><span class="gh-act-n">${n} 篇</span><span class="gh-act-bar"><i style="width:${Math.max(4, n / max * 100)}%"></i></span></li>`).join('')}</ul>
           </div></div>`;
         }
         if (acs.length) {
-          html += `<div class="gh-act-item"><span class="gh-act-icon">${ICON_AC}</span><div class="gh-act-body">
+          markup += `<div class="gh-act-item"><span class="gh-act-icon">${ICON_AC}</span><div class="gh-act-body">
             <p class="gh-act-head">在刷题里通过 ${acs.length} 道题</p>
-            <ul class="gh-act-list">${acs.slice(0, 6).map(e => `<li><a href="${esc(e.problem.url)}">${esc(e.problem.id ? e.problem.id + '. ' : '')}${esc(e.problem.title)}</a><span class="gh-date">${fmtDay(e.at)}</span></li>`).join('')}</ul>
+            <ul class="gh-act-list">${acs.slice(0, 5).map(e => `<li><a href="${esc(e.problem.url)}">${esc(e.problem.id ? e.problem.id + '. ' : '')}${esc(e.problem.title)}</a><span class="gh-date">${fmtDay(e.at)}</span></li>`).join('')}</ul>
           </div></div>`;
         }
         if (pcs.length) {
@@ -439,30 +462,24 @@
           pcs.forEach(e => { const x = byPost.get(e.post.url) || { post: e.post, at: 0 }; x.at = Math.max(x.at, e.at); byPost.set(e.post.url, x); });
           const rows = Array.from(byPost.values()).sort((a, b) => b.at - a.at);
           const by = m => pcs.filter(e => e.mode === m).length;
-          html += `<div class="gh-act-item"><span class="gh-act-icon">${ICON_CODE}</span><div class="gh-act-body">
-            <p class="gh-act-head">跟练通过 ${pcs.length} 次（${Object.keys(MODE_NAME).filter(by).map(m => `${MODE_NAME[m]} ${by(m)}`).join(' · ')}），涉及 ${rows.length} 篇文章</p>
-            <ul class="gh-act-list">${rows.slice(0, 6).map(x => `<li><a href="${esc(x.post.url)}">${esc(x.post.title)}</a><span class="gh-date">${fmtDay(x.at)}</span></li>`).join('')}</ul>
+          markup += `<div class="gh-act-item"><span class="gh-act-icon">${ICON_CODE}</span><div class="gh-act-body">
+            <p class="gh-act-head">跟练通过 ${pcs.length} 次（${Object.keys(MODE_NAME).filter(by).map(m => `${MODE_NAME[m]} ${by(m)}`).join(' · ')}）</p>
+            <ul class="gh-act-list">${rows.slice(0, 5).map(x => `<li><a href="${esc(x.post.url)}">${esc(x.post.title)}</a><span class="gh-date">${fmtDay(x.at)}</span></li>`).join('')}</ul>
           </div></div>`;
         }
         const started = Array.from(firstReadOf).filter(([, at]) => evs.some(e => e.at === at));
         if (started.length) {
-          html += `<div class="gh-act-item"><span class="gh-act-icon">${ICON_REPO}</span><div class="gh-act-body">
+          markup += `<div class="gh-act-item"><span class="gh-act-icon">${ICON_REPO}</span><div class="gh-act-body">
             <p class="gh-act-head">开始阅读 ${started.length} 个专栏</p>
             <ul class="gh-act-list">${started.map(([name, at]) => `<li><span class="gh-act-name">${seriesLink(name)}</span><span class="gh-date">${fmtDay(at)}</span></li>`).join('')}</ul>
           </div></div>`;
         }
-        html += '</div>';
+        markup += '</div>';
       });
-      if (keys.length > monthsShown) html += `<button type="button" class="btn btn-ghost gh-act-more" data-act-more>显示更多动态</button>`;
-      activityEl.innerHTML = html;
+      if (keys.length > monthsShown) markup += `<button type="button" class="btn btn-ghost gh-act-more" data-act-more>显示更多动态</button>`;
+      activityEl.innerHTML = markup;
     }
 
-    const ICON_READ = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M2 3.2c2-.8 4-.8 6 .6 2-1.4 4-1.4 6-.6v9.6c-2-.8-4-.8-6 .6-2-1.4-4-1.4-6-.6zM8 3.8v9.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-    const ICON_AC = '<svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.3 8.2l1.8 1.8 3.6-3.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    const ICON_CODE = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5M9 3l-2 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    const ICON_REPO = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M3 13V3.2C3 2.5 3.6 2 4.3 2H13v9.5H4.4C3.6 11.5 3 12.1 3 13zm0 0c0 .7.6 1.2 1.4 1.2H13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-
-    /* 成就：都由本机记录算出来 */
     function renderBadges() {
       const days = Array.from(perDay.keys()).map(k => new Date(k + 'T00:00:00').getTime()).sort((a, b) => a - b);
       let streak = 0, run = 0;
@@ -476,34 +493,114 @@
         { text: '★', name: '专栏毕业', desc: '读完一个专栏的全部文章', ok: seriesDone >= 1 },
         { text: '☾', name: '夜猫子', desc: '在 23 点到 5 点之间读完一篇文章', ok: night },
         { text: 'AC', name: '首次通过', desc: '在刷题里通过第一道题', ok: solved >= 1 },
-        { text: '✎', name: '动手派', desc: '在文章里跟练通过 10 次（填空、照着敲、默写都算）', ok: practiceCount >= 10 }
+        { text: '✎', name: '动手派', desc: '在文章里跟练通过 10 次', ok: practiceCount >= 10 }
       ];
       const got = BADGES.filter(x => x.ok).length;
-      $('[data-badges]').innerHTML = BADGES.map((x, i) =>
-        `<span class="gh-badge b${i}${x.ok ? '' : ' is-locked'}" title="${esc(x.name)}：${esc(x.desc)}${x.ok ? '' : '（未解锁）'}">${esc(x.text)}</span>`).join('');
-      $('[data-badges-hint]').textContent = got ? `已解锁 ${got} / ${BADGES.length}` : '读完第一篇文章，解锁第一个成就';
-      $('[data-badges]').classList.toggle('is-empty', !got);         // 一个都没解锁时缩小显示
+      const bEl = $('[data-badges]');
+      const hEl = $('[data-badges-hint]');
+      if (bEl) {
+        bEl.innerHTML = BADGES.map((x, i) =>
+          `<span class="gh-badge b${i}${x.ok ? '' : ' is-locked'}" title="${esc(x.name)}：${esc(x.desc)}${x.ok ? '' : '（未解锁）'}">${esc(x.text)}</span>`).join('');
+        bEl.classList.toggle('is-empty', !got);
+      }
+      if (hEl) hEl.textContent = got ? `已解锁 ${got} / ${BADGES.length}` : '读完第一篇解锁首个成就';
     }
 
     function renderAll() { renderYears(); renderCalendar(); renderActivity(); }
 
-    yearsEl.addEventListener('click', e => {
-      const btn = e.target.closest('[data-year]');
-      if (!btn) return;
-      range = btn.dataset.year;
-      monthsShown = 2;
-      renderAll();
-    });
-    activityEl.addEventListener('click', e => {
-      if (!e.target.closest('[data-act-more]')) return;
-      monthsShown += 3;
-      renderActivity();
-    });
+    if (yearsEl) {
+      yearsEl.addEventListener('click', e => {
+        const btn = e.target.closest('[data-year]');
+        if (!btn) return;
+        range = btn.dataset.year;
+        monthsShown = 2;
+        renderAll();
+      });
+    }
+    if (activityEl) {
+      activityEl.addEventListener('click', e => {
+        if (!e.target.closest('[data-act-more]')) return;
+        monthsShown += 3;
+        renderActivity();
+      });
+    }
 
-    // 新访客没有任何记录：热力图和年份收起来，只留一行提示，不占一大片空格子
-    calEl.closest('[data-contrib]').classList.toggle('is-empty', !events.length);
     renderBadges();
     renderAll();
+  }
+
+  function ensureFootprintData() {
+    if (fpRendered) return Promise.resolve();
+    const readJSON = id => { const el = $('#' + id); if (!el) return null; try { return JSON.parse(el.textContent); } catch (e) { return null; } };
+    const inlinePosts = readJSON('posts-data');
+    if (inlinePosts) {
+      renderFootprint({ posts: inlinePosts, problems: readJSON('problems-data') || [], series: readJSON('series-data') || [] });
+      return Promise.resolve();
+    }
+    if (fpLoading) return fpLoading;
+    fpLoading = fetch(window.LT.footprint || ((window.LT.root || '/') + 'footprint.json'))
+      .then(r => r.json())
+      .then(data => { renderFootprint(data || {}); })
+      .catch(() => { renderFootprint({ posts: [], problems: [], series: [] }); });
+    return fpLoading;
+  }
+
+  if (fpHub && fpTrigger && fpPopover) {
+    let closeTimer = 0;
+    const canHover = matchMedia('(hover: hover)').matches;
+
+    const openFp = () => {
+      clearTimeout(closeTimer);
+      ensureFootprintData();
+      if (fpPopover.hidden) {
+        fpPopover.hidden = false;
+        requestAnimationFrame(() => fpPopover.classList.add('is-open'));
+      } else {
+        fpPopover.classList.add('is-open');
+      }
+      fpTrigger.setAttribute('aria-expanded', 'true');
+      const sc = $('[data-cal-scroll]', fpPopover);
+      if (sc && sc.scrollLeft === 0 && sc.scrollWidth > sc.clientWidth) {
+        requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; });
+      }
+    };
+
+    const closeFp = (immediate) => {
+      clearTimeout(closeTimer);
+      const run = () => {
+        fpPopover.classList.remove('is-open');
+        fpTrigger.setAttribute('aria-expanded', 'false');
+        setTimeout(() => { if (!fpPopover.classList.contains('is-open')) fpPopover.hidden = true; }, 190);
+      };
+      if (immediate) run();
+      else closeTimer = setTimeout(run, 180);
+    };
+
+    if (canHover) {
+      fpHub.addEventListener('mouseenter', openFp);
+      fpHub.addEventListener('mouseleave', () => closeFp(false));
+    }
+    fpTrigger.addEventListener('click', e => {
+      e.preventDefault();
+      if (fpPopover.classList.contains('is-open')) closeFp(true);
+      else openFp();
+    });
+    fpHub.addEventListener('focusin', () => { if (document.activeElement === fpTrigger) openFp(); });
+    document.addEventListener('click', e => { if (!fpHub.contains(e.target) && !fpPopover.hidden) closeFp(true); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !fpPopover.hidden) { closeFp(true); fpTrigger.focus(); }
+    });
+  }
+
+  /* ---------- 液态玻璃卡片指针微光追踪（仅桌面端且尊重减弱动态偏好） ---------- */
+  if (matchMedia('(hover: hover)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.addEventListener('pointermove', e => {
+      const card = e.target.closest && e.target.closest('.col-card, .home-dock-slot, .rm-link');
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', (e.clientX - r.left).toFixed(1) + 'px');
+      card.style.setProperty('--my', (e.clientY - r.top).toFixed(1) + 'px');
+    }, { passive: true });
   }
 
   /* ---------- 代码块：语言标签 + 复制按钮 ---------- */
@@ -637,14 +734,14 @@
 
   const hl = (s, kws) => kws.reduce((acc, k) => acc.replace(new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`), esc(s));
 
-  // 搜索框里输入 `theme <名字>` 切换配色，选中项实时预览
+  // 搜索框里输入 `theme <名字>` 切换外观，选中项实时预览
   function schemeSearch(arg) {
     const kw = arg.toLowerCase();
-    const hits = SCHEMES.list.filter(s => s.id.includes(kw) || s.name.toLowerCase().includes(kw));
-    active = hits.length ? Math.max(0, hits.findIndex(s => s.id === savedScheme && !kw)) : -1;
+    const hits = (SCHEMES.list || []).filter(s => s.id.includes(kw) || s.name.toLowerCase().includes(kw));
+    active = hits.length ? Math.max(0, hits.findIndex(s => s.id === savedPref && !kw)) : -1;
     results.innerHTML = hits.length
-      ? hits.map((s, i) => `<li class="sr-scheme${i === active ? ' is-active' : ''}" data-scheme-id="${esc(s.id)}"><a href="#"><span class="scheme-swatch" data-scheme="${esc(s.id)}"><i></i><i></i><i></i><i></i></span><span class="sr-title">${esc(s.name)}</span><span class="c-muted">${s.mode}${s.id === savedScheme ? ' · 当前' : ''}</span></a></li>`).join('')
-      : `<li class="sr-empty">theme: 没有叫「${esc(arg)}」的配色，输入 theme 查看全部</li>`;
+      ? hits.map((s, i) => `<li class="sr-scheme${i === active ? ' is-active' : ''}" data-scheme-id="${esc(s.id)}"><a href="#"><span class="sr-title">${esc(s.name)}</span><span class="c-muted">${s.id === savedPref ? '当前' : s.mode}</span></a></li>`).join('')
+      : `<li class="sr-empty">没有找到「${esc(arg)}」，输入 theme 查看外观模式</li>`;
     if (hits.length) applyScheme(hits[active].id);
     else revertScheme();
   }

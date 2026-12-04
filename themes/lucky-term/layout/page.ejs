@@ -42,13 +42,27 @@
   <% } %>
 
 <% } else if (page.type === 'tags') { %>
-  <h1 class="page-title"><span class="ui-term"><span class="c-accent">$</span> ls tags/ <span class="c-muted">| wc -l → <%= site.tags.length %></span></span><span class="ui-ios">标签 <span class="c-muted"><%= site.tags.length %> 个</span></span></h1>
+  <div class="archive-head">
+    <h1 class="page-title"><span class="ui-term"><span class="c-accent">$</span> ls tags/ <span class="c-muted">| wc -l → <%= site.tags.length %></span></span><span class="ui-ios">标签 <span class="c-muted"><%= site.tags.length %> 个</span></span></h1>
+    <nav class="archive-tabs" aria-label="归档视图">
+      <a class="archive-tab" href="<%- url_for('/archives/') %>">按时间</a>
+      <a class="archive-tab is-active" href="<%- url_for('/tags/') %>">按标签</a>
+      <a class="archive-tab" href="<%- url_for('/categories/') %>">按分类</a>
+    </nav>
+  </div>
   <div class="tag-cloud tag-cloud-lg">
     <% site.tags.sort('-length').each(function (t) { %><a href="<%- url_for(t.path) %>"><span class="ui-term">#</span><%= t.name %><sup><%= t.length %></sup></a><% }) %>
   </div>
 
 <% } else if (page.type === 'categories') { %>
-  <h1 class="page-title"><span class="ui-term"><span class="c-accent">$</span> tree categories/</span><span class="ui-ios">分类</span></h1>
+  <div class="archive-head">
+    <h1 class="page-title"><span class="ui-term"><span class="c-accent">$</span> tree categories/</span><span class="ui-ios">分类</span></h1>
+    <nav class="archive-tabs" aria-label="归档视图">
+      <a class="archive-tab" href="<%- url_for('/archives/') %>">按时间</a>
+      <a class="archive-tab" href="<%- url_for('/tags/') %>">按标签</a>
+      <a class="archive-tab is-active" href="<%- url_for('/categories/') %>">按分类</a>
+    </nav>
+  </div>
   <ul class="tree">
     <% site.categories.filter(c => !c.parent).sort('name').each(function (root) {
       const children = site.categories.filter(c => c.parent === root._id).toArray();

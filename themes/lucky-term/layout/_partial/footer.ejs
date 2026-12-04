@@ -3,7 +3,7 @@
     <div class="footer-line ui-term"><span class="c-accent">$</span> uptime</div>
     <div class="footer-line c-muted">
       © <%= theme.since %><%= new Date().getFullYear() > theme.since ? ' - ' + new Date().getFullYear() : '' %> <%= config.author %>
-      · <%= site.posts.length %> 篇文章 · <%= totalcount(site) %> 字
+      · <%= site.posts.length %> 篇文章 · <%= site_total_words() %> 字
       <% if (theme.busuanzi) { %>
       <%# 不蒜子加载成功后才会把 container 显示出来，失败时整段隐藏 %>
       <span id="busuanzi_container_site_pv" style="display:none">· 访问 <span id="busuanzi_value_site_pv"></span> 次</span>
@@ -11,8 +11,10 @@
       <% } %>
     </div>
     <div class="footer-line c-muted">
-      Powered by <a href="https://hexo.io" target="_blank" rel="noopener">Hexo</a>
-      · Theme lucky-term
+      <a href="<%- url_for('/essay/') %>">公告</a>
+      · <a href="<%- url_for('/tags/') %>">标签</a>
+      · <a href="<%- url_for('/categories/') %>">分类</a>
+      · <a href="<%- url_for('/review/') %>">复习</a>
       <% if (theme.github) { %>· <a href="<%- theme.github %>" target="_blank" rel="noopener">GitHub</a><% } %>
       · <a href="<%- url_for('/atom.xml') %>">RSS 订阅</a>
       · <a href="#" data-backup-open>学习记录备份</a>

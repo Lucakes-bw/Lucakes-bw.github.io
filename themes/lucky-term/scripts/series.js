@@ -101,3 +101,32 @@ hexo.extend.tag.register('series', function (args) {
       : '<li>敬请期待…</li>'
   }</ul>`).join('');
 });
+
+// 缓存全站总字数，避免在每个页面的顶栏/页脚重复遍历全部文章
+let cachedWordsKey = '', cachedWordsVal = '';
+hexo.extend.helper.register('site_total_words', function () {
+  const posts = this.site.posts;
+  const first = posts.data && posts.data[0];
+  const key = `${posts.length}:${first ? first.updated : ''}`;
+  if (key !== cachedWordsKey) {
+    cachedWordsKey = key;
+    cachedWordsVal = this.totalcount(this.site);
+  }
+  return cachedWordsVal;
+});
+
+// 全站头像学习足迹弹窗按需加载的精简索引：/footprint.json
+hexo.extend.generator.register('footprint_json', function () {
+  const postsFn = hexo.extend.helper.get('posts_json');
+  const seriesFn = hexo.extend.helper.get('series_json');
+  const problemsFn = hexo.extend.helper.get('problems_json');
+  const parse = fn => { try { return fn ? JSON.parse(fn.call(hexo)) : []; } catch (e) { return []; } };
+  return {
+    path: 'footprint.json',
+    data: () => JSON.stringify({
+      posts: parse(postsFn),
+      series: parse(seriesFn),
+      problems: parse(problemsFn)
+    })
+  };
+});

@@ -1,56 +1,117 @@
 <%
   const cur = page.path.replace(/index\.html$/, '').replace(/\/$/, '');
-  // 专栏里的文章算在「专栏」下：导航点亮「专栏」，提示符也显示 ~/column
   const inSeries = is_post() && !!series_of(page);
-  // 提示符只显示到第一级目录：完整路径已经在文章的面包屑里了，这里写全只会又长又被截断
-  const top = inSeries ? 'column' : decodeURI(cur.split('/')[0] || '');
-  const shownPath = top ? '~/' + top : '~';
+  const isHomeRoute = cur === '' || /^page\/\d+$/.test(cur);
 %>
 <header class="site-header">
   <div class="wrap header-inner">
-    <a class="brand" href="<%- url_for('/') %>" title="<%= config.title %>">
-      <span class="p-user"><%= theme.prompt.user %>@<%= theme.prompt.host %></span><span class="p-sep">:</span><span class="p-path"><%= shownPath %></span><span class="p-dollar">$</span><span class="cursor" aria-hidden="true"></span>
-    </a>
+    <div class="brand-hub" data-footprint-hub>
+      <button type="button" class="avatar-trigger" data-footprint-trigger aria-haspopup="dialog" aria-expanded="false" aria-controls="footprint-popover" aria-label="查看学习足迹与热力图" title="学习足迹与热力图">
+        <img class="header-avatar" src="<%- avatar_src() %>" alt="<%= theme.prompt.user %>" width="34" height="34">
+        <span class="avatar-ring" aria-hidden="true"></span>
+      </button>
+      <a class="brand" href="<%- url_for('/') %>" title="<%= config.title %>">
+        <span class="brand-name"><%= theme.prompt.user %></span>
+      </a>
+
+      <div class="footprint-popover" id="footprint-popover" data-footprint-popover role="dialog" aria-label="学习足迹与热力图" hidden>
+        <div class="fp-head">
+          <img class="fp-avatar" src="<%- avatar_src() %>" alt="<%= theme.prompt.user %>" width="44" height="44">
+          <div class="fp-id">
+            <div class="fp-title"><%= config.title %></div>
+            <div class="fp-stats"><%= site.posts.length %> 篇文章 · <%= site_total_words() %> 字</div>
+          </div>
+          <div class="fp-links">
+            <% if (theme.github) { %>
+            <a class="fp-chip" href="<%- theme.github %>" target="_blank" rel="noopener" title="GitHub">GitHub</a>
+            <% } %>
+            <a class="fp-chip" href="<%- url_for('/atom.xml') %>" title="RSS 订阅">RSS</a>
+            <button type="button" class="fp-chip" data-backup-open title="导出或导入本机学习记录">备份</button>
+          </div>
+        </div>
+
+        <div class="fp-section fp-badges-sec">
+          <div class="fp-sec-head">
+            <span class="fp-sec-title">成就</span>
+            <span class="fp-badges-hint" data-badges-hint></span>
+          </div>
+          <div class="gh-badges" data-badges></div>
+        </div>
+
+        <div class="fp-section fp-cal-sec" data-contrib>
+          <div class="fp-sec-head">
+            <h3 class="fp-sec-title" data-contrib-title>学习记录</h3>
+            <ul class="gh-years" data-years></ul>
+          </div>
+          <div class="fp-cal-box">
+            <div class="gh-cal-scroll" data-cal-scroll>
+              <div class="gh-cal-grid" data-cal></div>
+            </div>
+            <div class="gh-cal-foot">
+              <span class="gh-cal-links">
+                <span class="gh-muted" title="读完一篇文章、通过一道刷题或代码跟练，均记录在本机浏览器">本机学习热力图</span>
+                <a href="#" class="gh-backup" data-backup-open>备份 / 恢复</a>
+              </span>
+              <span class="gh-legend">少<i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>多</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="fp-section fp-act-sec">
+          <div class="fp-sec-head">
+            <span class="fp-sec-title">学习动态</span>
+            <a class="gh-review" href="<%- url_for('/review/') %>" data-review-badge hidden></a>
+          </div>
+          <div class="gh-activity fp-activity" data-activity></div>
+        </div>
+      </div>
+    </div>
+
     <nav class="nav" aria-label="主导航">
       <% theme.menu.forEach(function (item) {
         const href = url_for(item.path);
-        const active = ('/' + cur + '/').startsWith(item.path) || (inSeries && item.path === '/column/');
+        let active = false;
+        if (item.path === '/') active = isHomeRoute;
+        else if (item.path === '/column/') active = ('/' + cur + '/').startsWith('/column/') || inSeries;
+        else if (item.path === '/problems/') active = ('/' + cur + '/').startsWith('/problems/') || cur === 'review';
+        else if (item.path === '/archives/') active = ('/' + cur + '/').startsWith('/archives/') || ('/' + cur + '/').startsWith('/tags/') || ('/' + cur + '/').startsWith('/categories/');
+        else active = ('/' + cur + '/').startsWith(item.path);
       %>
-      <a class="nav-item<%= active ? ' is-active' : '' %>" href="<%- href %>"><span class="nav-cmd"><%= item.cmd %></span><%= item.name %></a>
+      <a class="nav-item<%= active ? ' is-active' : '' %>" href="<%- href %>"><%= item.name %></a>
       <% }) %>
     </nav>
+
     <div class="header-tools">
       <button class="tool-btn search-btn" type="button" data-search-open aria-label="搜索">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span class="search-label">搜索</span><kbd>/</kbd>
       </button>
+
       <div class="scheme-picker" data-scheme-picker>
-        <button class="tool-btn scheme-btn" type="button" data-scheme-toggle aria-haspopup="listbox" aria-expanded="false" aria-label="切换配色" title="切换配色">
-          <svg class="i-palette" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-            <circle cx="7.5" cy="11.5" r="1.6"/><circle cx="9.8" cy="7.3" r="1.6"/><circle cx="14.3" cy="7.3" r="1.6"/><circle cx="16.8" cy="11" r="1.6"/>
-          </svg>
+        <button class="tool-btn scheme-btn" type="button" data-scheme-toggle aria-haspopup="listbox" aria-expanded="false" aria-label="外观模式" title="切换液态深色 / 液态浅色">
+          <svg class="i-mode i-mode-dark" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="i-mode i-mode-light" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
         </button>
         <div class="scheme-menu" data-scheme-menu hidden>
-          <div class="scheme-menu-head"><span class="ui-ios">外观配色</span></div>
-          <%
-            const allSchemes = (theme.schemes && theme.schemes.list) || [];
-            const featuredIds = (theme.schemes && theme.schemes.featured) || [];
-            const featured = featuredIds.map(id => allSchemes.find(x => x.id === id)).filter(Boolean);
-            const extra = featured.length ? allSchemes.filter(x => !featuredIds.includes(x.id)) : [];
-            const ordered = featured.length ? featured.concat(extra) : allSchemes;
-          %>
-          <ul class="scheme-list<%= extra.length ? ' is-collapsed' : '' %>" role="listbox" aria-label="配色方案" tabindex="-1">
-            <% ordered.forEach(function (s, i) { const isExtra = featured.length && i >= featured.length; %>
-            <% if (isExtra && i === featured.length) { %><li class="scheme-more" role="presentation"><button type="button" data-scheme-more>更多配色 <span class="c-muted"><%= extra.length %></span></button></li><% } %>
-            <li class="scheme-item<%= isExtra ? ' is-extra' : '' %>" role="option" aria-selected="false" data-scheme-id="<%= s.id %>">
-              <span class="scheme-swatch" data-scheme="<%= s.id %>" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <div class="scheme-menu-head"><span>外观</span></div>
+          <% const allSchemes = (theme.schemes && theme.schemes.list) || []; %>
+          <ul class="scheme-list" role="listbox" aria-label="外观模式" tabindex="-1">
+            <% allSchemes.forEach(function (s) { %>
+            <li class="scheme-item" role="option" aria-selected="false" data-scheme-id="<%= s.id %>">
+              <span class="scheme-ico" aria-hidden="true">
+                <% if (s.id === 'auto') { %>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg>
+                <% } else if (s.mode === 'dark') { %>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+                <% } else { %>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+                <% } %>
+              </span>
               <span class="scheme-name"><%= s.name %></span>
-              <span class="scheme-mode"><%= s.mode %></span>
+              <span class="scheme-check" aria-hidden="true">✓</span>
             </li>
             <% }) %>
           </ul>
-          <div class="scheme-menu-hint c-muted">↑ ↓ 预览 · Enter 应用 · Esc 取消</div>
         </div>
       </div>
     </div>
