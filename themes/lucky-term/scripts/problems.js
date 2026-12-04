@@ -11,6 +11,7 @@ const yfm = require('hexo-front-matter');
 const J = require(path.join(__dirname, '../source/js/judge/lang.js'));
 
 const problems = new Map();
+hexo.ltProblems = problems;
 const DIFF = { easy: '简单', medium: '中等', hard: '困难' };
 
 hexo.extend.processor.register('_problems/:slug.md', async function (file) {

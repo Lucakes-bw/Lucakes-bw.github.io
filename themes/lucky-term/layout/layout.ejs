@@ -24,6 +24,7 @@
     <% } %>
   </div>
   <script src="<%- asset_url('/js/main.js') %>"></script>
+  <script src="<%- asset_url('/js/search.js') %>" defer></script>
   <%# 切页加速：鼠标悬停（手机上是按下）站内链接时，Chrome / Edge 提前在后台渲染目标页，点下去几乎立刻出现。
       不支持的浏览器由 main.js 里的悬停预取兜底。站外链接、下载文件、新窗口打开的链接不预渲染。 %>
   <script type="speculationrules">
@@ -31,7 +32,7 @@
     "prerender": [{
       "where": { "and": [
         { "href_matches": "<%- config.root %>*" },
-        { "not": { "href_matches": ["<%- config.root %>search.json", "<%- config.root %>*.xml", "<%- config.root %>downloads/*", "<%- config.root %>media/*", "<%- config.root %>img/*", "<%- config.root %>*\\?*"] } },
+        { "not": { "href_matches": ["<%- config.root %>search*.json", "<%- config.root %>*.xml", "<%- config.root %>downloads/*", "<%- config.root %>media/*", "<%- config.root %>img/*", "<%- config.root %>*\\?*"] } },
         { "not": { "selector_matches": "[target=_blank], [download], [data-no-prefetch]" } }
       ] },
       "eagerness": "moderate"

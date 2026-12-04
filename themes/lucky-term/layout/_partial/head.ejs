@@ -37,7 +37,8 @@
   <script>
     window.LT = {
       root: <%- JSON.stringify(config.root) %>,
-      search: <%- JSON.stringify(url_for('search.json')) %>,
+      searchLite: <%- JSON.stringify(url_for('search-lite.json')) %>,
+      searchBody: <%- JSON.stringify(url_for('search-body.json')) %>,
       footprint: <%- JSON.stringify(url_for('footprint.json')) %>,
       schemes: <%- JSON.stringify(schemes) %>
     };

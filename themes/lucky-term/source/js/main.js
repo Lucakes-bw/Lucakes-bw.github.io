@@ -47,6 +47,18 @@
   const revertScheme = () => { if (html.getAttribute('data-pref') !== savedPref) applyScheme(savedPref); };
   applyScheme(savedPref);
 
+  /* 暴露轻量站点能力接口，供 Spotlight 聚焦搜索快捷指令复用 */
+  window.LT.api = {
+    applyScheme,
+    setScheme,
+    revertScheme,
+    getScheme: () => savedPref,
+    hasFocusToggle: () => !!$('[data-focus-toggle]'),
+    isFocus: () => html.classList.contains('is-focus'),
+    toggleFocus: () => { const b = $('[data-focus-toggle]'); if (b) b.click(); },
+    openBackup: () => { const b = $('[data-backup-open]'); if (b) b.click(); }
+  };
+
   const followSystem = () => {
     if (savedPref !== 'auto') return;
     applyScheme('auto');
@@ -717,116 +729,7 @@
     lastY = y;
   }, { passive: true });
 
-  /* ---------- 搜索 ---------- */
-  const modal = $('#search-modal');
-  const input = $('#search-input');
-  const results = $('#search-results');
-  let index = null;
-  let active = -1;
-
-  async function loadIndex() {
-    if (index) return index;
-    // search.json 由主题的 scripts/search.js 生成：已经是纯文本，不含代码块
-    const data = await fetch(window.LT.search).then(r => r.json());
-    index = data.map(p => ({ title: p.t, url: p.u, text: (p.g ? p.g + ' ' : '') + p.c }));
-    return index;
-  }
-
-  const hl = (s, kws) => kws.reduce((acc, k) => acc.replace(new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`), esc(s));
-
-  // 搜索框里输入 `theme <名字>` 切换外观，选中项实时预览
-  function schemeSearch(arg) {
-    const kw = arg.toLowerCase();
-    const hits = (SCHEMES.list || []).filter(s => s.id.includes(kw) || s.name.toLowerCase().includes(kw));
-    active = hits.length ? Math.max(0, hits.findIndex(s => s.id === savedPref && !kw)) : -1;
-    results.innerHTML = hits.length
-      ? hits.map((s, i) => `<li class="sr-scheme${i === active ? ' is-active' : ''}" data-scheme-id="${esc(s.id)}"><a href="#"><span class="sr-title">${esc(s.name)}</span><span class="c-muted">${s.id === savedPref ? '当前' : s.mode}</span></a></li>`).join('')
-      : `<li class="sr-empty">没有找到「${esc(arg)}」，输入 theme 查看外观模式</li>`;
-    if (hits.length) applyScheme(hits[active].id);
-    else revertScheme();
-  }
-
-  async function doSearch() {
-    const q = input.value.trim();
-    const cmd = q.match(/^theme(?:\s+(.*))?$/i);
-    if (cmd) { schemeSearch((cmd[1] || '').trim()); return; }
-    revertScheme();
-    if (!q) { results.innerHTML = ''; return; }
-    const kws = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const data = await loadIndex();
-    const hits = data.map(p => {
-      const t = p.title.toLowerCase();
-      const c = p.text.toLowerCase();
-      if (!kws.every(k => t.includes(k) || c.includes(k))) return null;
-      const score = kws.reduce((s, k) => s + (t.includes(k) ? 10 : 0) + (c.split(k).length - 1), 0);
-      const pos = Math.max(0, c.indexOf(kws[0]) - 30);
-      const snippet = (pos ? '…' : '') + p.text.slice(pos, pos + 90) + '…';
-      return { p, score, snippet };
-    }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 12);
-
-    active = hits.length ? 0 : -1;
-    results.innerHTML = hits.length
-      ? hits.map((h, i) => `<li class="${i === 0 ? 'is-active' : ''}"><a href="${esc(h.p.url)}"><span class="sr-title">${hl(h.p.title, kws)}</span><span class="sr-snippet">${hl(h.snippet, kws)}</span></a></li>`).join('')
-      : `<li class="sr-empty">grep: 没有找到包含「${esc(q)}」的文章</li>`;
-  }
-
-  function openSearch() {
-    modal.hidden = false;
-    document.body.style.overflow = 'hidden';
-    input.focus();
-    input.select();
-    if (input.value.trim()) doSearch();   // 上次没关掉的 theme 命令要重新预览
-    loadIndex();
-  }
-  function closeSearch() {
-    modal.hidden = true;
-    document.body.style.overflow = '';
-    input.blur();
-    revertScheme();
-  }
-  function moveActive(d) {
-    const items = $$('li:not(.sr-empty)', results);
-    if (!items.length) return;
-    active = (active + d + items.length) % items.length;
-    items.forEach((li, i) => li.classList.toggle('is-active', i === active));
-    items[active].scrollIntoView({ block: 'nearest' });
-    if (items[active].dataset.schemeId) applyScheme(items[active].dataset.schemeId);
-  }
-  function pickScheme(li) {
-    setScheme(li.dataset.schemeId);
-    input.value = '';
-    results.innerHTML = '';
-    closeSearch();
-  }
-
-  if (modal) {
-    $$('[data-search-open]').forEach(b => b.addEventListener('click', openSearch));
-    $$('[data-search-close]').forEach(b => b.addEventListener('click', closeSearch));
-    let timer;
-    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(doSearch, 120); });
-    input.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); }
-      else if (e.key === 'Enter') {
-        const li = $$('li:not(.sr-empty)', results)[active];
-        if (!li) return;
-        if (li.dataset.schemeId) pickScheme(li);
-        else location.href = $('a', li).href;
-      }
-    });
-    results.addEventListener('click', e => {
-      const li = e.target.closest('li[data-scheme-id]');
-      if (li) { e.preventDefault(); pickScheme(li); }
-    });
-    document.addEventListener('keydown', e => {
-      const typing = /input|textarea|select/i.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
-      if (e.key === 'Escape' && !modal.hidden) closeSearch();
-      else if (!typing && (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'))) {
-        e.preventDefault();
-        openSearch();
-      }
-    });
-  }
+  /* ---------- 搜索模块已独立至 js/search.js（macOS Spotlight 液态玻璃聚焦搜索） ---------- */
 
   /* ---------- Giscus 评论 ---------- */
   function giscusTheme() {
@@ -863,7 +766,7 @@
   const conn = navigator.connection;
   const saveData = conn && (conn.saveData || /2g/.test(conn.effectiveType || ''));
   const prefetched = new Set([location.pathname]);
-  const NO_PREFETCH = /\/(search\.json|downloads\/|media\/|img\/)|\.xml$/;
+  const NO_PREFETCH = /\/(search(?:-(?:lite|body))?\.json|downloads\/|media\/|img\/)|\.xml$/;
   function prefetchable(a) {
     if (!a || !a.href || a.target === '_blank' || a.hasAttribute('download') || a.hasAttribute('data-no-prefetch')) return null;
     let u;

@@ -128,4 +128,5 @@ hexo.extend.helper.register('glossary_json', function (content) {
   return JSON.stringify(out).replace(/</g, '\\u003c');
 });
 
-module.exports = { annotate, segments };
+hexo.ltGlossary = glossary;
+module.exports = { annotate, segments, glossary };

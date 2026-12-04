@@ -75,7 +75,7 @@ self.addEventListener('fetch', event => {
     if (p.endsWith('/sw.js')) return;
     if (/[?&]v=[0-9a-f]{8}\b/.test(url.search) || p.includes('/fonts/')) {
       event.respondWith(cacheFirst(event, STATIC));
-    } else if (req.mode === 'navigate' || p.endsWith('/') || p.endsWith('.html') || p.endsWith('/search.json')) {
+    } else if (req.mode === 'navigate' || p.endsWith('/') || p.endsWith('.html') || /\/search(?:-(?:lite|body))?\.json$/.test(p)) {
       if (url.search) return;   // 带参数的页面地址不缓存
       event.respondWith(staleWhileRevalidate(event, PAGES, MAX_PAGES));
     } else if (/\.(png|jpe?g|gif|webp|avif|svg|js)$/.test(p)) {
