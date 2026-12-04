@@ -1,179 +1,121 @@
 <%
   const essay = (site.data.essay && site.data.essay[0]) || { essay_list: [] };
   const allSeries = series_all();
-  const TAG_LIMIT = 15;
-  const tags = site.tags.sort('-length').limit(TAG_LIMIT);
-  const home = theme.home || {};
-  const projects = home.projects || [];
+  const latestNote = essay.essay_list && essay.essay_list[0];
   let problemCount = 0;
   try { problemCount = JSON.parse(problems_json()).length; } catch (e) { /* 没有刷题模块 */ }
-  const icon = {
-    repo: '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 13V3.2C3 2.5 3.6 2 4.3 2H13v9.5H4.4C3.6 11.5 3 12.1 3 13zm0 0c0 .7.6 1.2 1.4 1.2H13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
-    file: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 1.8h5.2L12.5 5v9.2H4z M9 1.8V5h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
-    book: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 3.2c2-.8 4-.8 6 .6 2-1.4 4-1.4 6-.6v9.6c-2-.8-4-.8-6 .6-2-1.4-4-1.4-6-.6zM8 3.8v9.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>',
-    link: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
-    rss: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="4" cy="12" r="1.5" fill="currentColor"/><path d="M3 7.5a5.5 5.5 0 0 1 5.5 5.5M3 3a10 10 0 0 1 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
-    clock: '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 4.8V8l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>'
-  };
+
+  const startS = allSeries.find(s => s.items.length);
+  const startP = startS && startS.items[0].post;
+
+  const GROUP_DEFS = [
+    { id: 'foundation', title: '语言与算法底座', keys: ['cpp', 'design-patterns', 'data-structure'] },
+    { id: 'systems', title: '操作系统、网络与存储', keys: ['linux', 'network', 'mysql'] },
+    { id: 'frontier', title: '分布式与工程前沿', keys: ['dist', 'llm', 'client', 'av'] }
+  ];
+  const byKey = new Map(allSeries.map(s => [s.key, s]));
+  const usedKeys = new Set();
+  const groups = GROUP_DEFS.map(g => {
+    const list = g.keys.map(k => byKey.get(k)).filter(Boolean);
+    list.forEach(s => usedKeys.add(s.key));
+    return { id: g.id, title: g.title, list };
+  }).filter(g => g.list.length);
+  const extras = allSeries.filter(s => !usedKeys.has(s.key));
+  if (extras.length) {
+    if (groups.length) groups[groups.length - 1].list = groups[groups.length - 1].list.concat(extras);
+    else groups.push({ id: 'all', title: '全部专栏', list: extras });
+  }
 %>
 <% if (!page.prev) { %>
-<div class="wrap gh">
-  <%# ---------- 左侧：个人资料 ---------- %>
-  <aside class="gh-side">
-    <img class="gh-avatar" src="<%- avatar_src() %>" alt="<%= theme.prompt.user %> 的头像" width="260" height="260">
-    <h1 class="gh-name"><span class="gh-fullname"><%= config.title %></span><span class="gh-login"><%= theme.prompt.user %></span></h1>
-    <p class="gh-bio"><%= theme.hero.intro %></p>
-    <div class="gh-counts">
-      <%- icon.file %> <strong><%= site.posts.length %></strong> 篇文章 · <strong><%= totalcount(site) %></strong> 字
-    </div>
-    <ul class="gh-info">
-      <li><%- icon.clock %> 从 <%= theme.since %> 年开始记录</li>
-      <% if (theme.github) { %><li><%- icon.link %> <a href="<%- theme.github %>" target="_blank" rel="noopener"><%= theme.github.replace(/^https?:\/\//, '') %></a></li><% } %>
-      <li><%- icon.rss %> <a href="<%- url_for('/atom.xml') %>">RSS 订阅</a></li>
-    </ul>
-
-    <div class="gh-side-sec">
-      <h2 class="gh-side-title">成就</h2>
-      <div class="gh-badges" data-badges></div>
-      <p class="gh-badges-hint" data-badges-hint></p>
-    </div>
-
-    <div class="gh-side-sec">
-      <h2 class="gh-side-title">标签</h2>
-      <div class="gh-tags">
-        <% tags.each(function (t) { %><a href="<%- url_for(t.path) %>"><%= t.name %></a><% }) %>
-        <% if (site.tags.length > TAG_LIMIT) { %><a class="gh-tags-more" href="<%- url_for(config.tag_dir + '/') %>">全部 <%= site.tags.length %> 个</a><% } %>
-      </div>
-    </div>
-  </aside>
-
-  <%# ---------- 右侧 ---------- %>
-  <div class="gh-main">
-    <%# 首屏的主入口：新访客是「从这里开始」第一篇，读过的人由 main.js 换成「继续阅读」下一篇。
-        服务端先把第一篇写好，脚本只替换文字，这一块的大小不变 %>
-    <% const startS = allSeries.find(s => s.items.length); const startP = startS && startS.items[0].post; %>
-    <% if (startP) { %>
-    <a class="gh-card gh-start" href="<%- url_for(startP.path) %>" data-resume>
-      <span class="gh-start-label" data-resume-label>从这里开始</span>
-      <span class="gh-start-title" data-resume-title><%= startS.name %> · <%= startP.title %></span>
-      <span class="gh-start-go" data-resume-go>开始阅读 →</span>
+<div class="wrap home-stage">
+  <section class="home-hero">
+    <% if (latestNote) { %>
+    <a class="home-notice" href="<%- url_for(latestNote.link || '/essay/') %>">
+      <span class="home-notice-dot" aria-hidden="true"></span>
+      <span class="home-notice-text"><%= latestNote.content %></span>
+      <span class="home-notice-go" aria-hidden="true">→</span>
     </a>
     <% } %>
 
-    <% const notes = essay.essay_list.slice(0, 2); %>
-    <section class="gh-card gh-readme">
-      <div class="gh-readme-head"><span class="ui-term"><span class="c-accent">$</span> cat notice.md</span><span class="ui-ios">公告</span><a class="gh-readme-more" href="<%- url_for('/essay/') %>">全部</a></div>
-      <ul class="gh-readme-list">
-        <% if (!notes.length) { %><li>按专栏顺序读：从 C/C++ 语法，到数据结构，再到 Linux、网络编程、数据库，最后是 Qt 客户端开发。</li><% } %>
-        <% notes.forEach(function (n) { %>
-        <li><%= n.content %><% if (n.link) { %> <a href="<%- url_for(n.link) %>">→</a><% } %> <span class="gh-date"><%= date(n.date, 'MM-DD') %></span></li>
-        <% }) %>
-      </ul>
-    </section>
+    <h1 class="home-title"><%= config.title %></h1>
+    <p class="home-intro"><%= theme.hero.intro %></p>
 
-    <section class="gh-sec">
-      <div class="gh-sec-head"><h2>专栏与栏目</h2><a href="<%- url_for('/column/') %>">全部专栏</a></div>
-      <div class="gh-repos">
-        <% allSeries.forEach(function (s) { const first = s.items[0]; %>
-        <article class="gh-card gh-repo" data-series="<%= s.key %>">
-          <div class="gh-repo-head">
-            <%- icon.repo %>
-            <a class="gh-repo-name" href="<%- url_for(s.path) %>"><%= s.name %></a>
-            <span class="gh-pill"><%= String(s.index).padStart(2, '0') %></span>
-          </div>
-          <p class="gh-repo-desc"><%= s.desc %></p>
-          <p class="gh-repo-next" data-next="<%= s.key %>">下一篇 <% if (first) { %><a href="<%- url_for(first.post.path) %>"><%= first.post.title %></a><% } else { %><span>敬请期待…</span><% } %></p>
-          <div class="gh-repo-foot">
-            <% if (s.lang) { %><span><i class="gh-dot" style="background:<%= s.color || 'var(--muted)' %>"></i><%= s.lang %></span><% } %>
-            <span><%- icon.file %> <%= s.items.length %> 篇</span>
-            <span class="gh-progress" title="本机的阅读进度"><span class="gh-bar"><i data-bar-fill style="width:0"></i></span><span><span data-count>0</span>/<%= s.items.length %></span></span>
-          </div>
-        </article>
-        <% }) %>
-        <% projects.forEach(function (p) { const isPb = p.kind === 'problems'; %>
-        <article class="gh-card gh-repo" <% if (isPb) { %>data-problems="<%= problemCount %>"<% } %>>
-          <div class="gh-repo-head">
-            <%- icon.repo %>
-            <a class="gh-repo-name" href="<%- url_for(p.path) %>"><%= p.name %></a>
-            <span class="gh-pill"><%= p.pill || '栏目' %></span>
-          </div>
-          <p class="gh-repo-desc"><%= p.desc %></p>
-          <div class="gh-repo-foot">
-            <% if (p.lang) { %><span><i class="gh-dot" style="background:<%= p.color || 'var(--muted)' %>"></i><%= p.lang %></span><% } %>
-            <% if (isPb) { %>
-            <span><%- icon.file %> <%= problemCount %> 道题</span>
-            <span class="gh-progress" title="本机通过的题数"><span class="gh-bar"><i data-pb-fill style="width:0"></i></span><span><span data-pb-count>0</span>/<%= problemCount %></span></span>
-            <% } %>
-          </div>
-        </article>
-        <% }) %>
-      </div>
-    </section>
-
-    <section class="gh-sec" data-contrib>
-      <div class="gh-sec-head">
-        <h2 data-contrib-title>学习记录</h2>
-        <ul class="gh-years" data-years></ul>
-      </div>
-      <div class="gh-contrib">
-        <div class="gh-card gh-cal">
-          <div class="gh-cal-scroll" data-cal-scroll>
-            <div class="gh-cal-grid" data-cal></div>
-          </div>
-          <div class="gh-cal-foot">
-            <span class="gh-cal-links"><span class="gh-muted" title="读完一篇文章（滚到文末或点「标记为已读」）、在刷题里通过一道题，各记一次；数据只保存在你的浏览器里">怎么统计的？</span><a href="#" class="gh-backup" data-backup-open title="导出到文件，换浏览器后再导入">备份 / 恢复</a></span>
-            <span class="gh-legend">少<i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>多</span>
-          </div>
+    <div class="home-dock">
+      <% if (startP) { %>
+      <a class="home-dock-slot home-dock-primary" href="<%- url_for(startP.path) %>" data-resume>
+        <div class="home-dock-copy">
+          <span class="home-dock-label" data-resume-label>从这里开始</span>
+          <span class="home-dock-title" data-resume-title><%= startS.name %> · <%= startP.title %></span>
         </div>
-      </div>
-      <div class="gh-act-head"><h2 class="gh-act-title">学习动态</h2><a class="gh-review" href="<%- url_for('/review/') %>" data-review-badge hidden></a></div>
-      <div class="gh-activity" data-activity></div>
-    </section>
+        <span class="home-dock-go" data-resume-go>开始阅读 →</span>
+      </a>
+      <% } %>
 
-    <section class="gh-sec">
-      <div class="gh-sec-head"><h2>最近更新</h2><a href="<%- url_for(config.archive_dir + '/') %>">全部文章</a></div>
-      <%- partial('_partial/post-list', { posts: page.posts }) %>
-      <% if (page.next) { %><p class="gh-more"><a href="<%- url_for(page.next_link) %>">更多文章 →</a></p><% } %>
-    </section>
-  </div>
+      <a class="home-dock-slot home-dock-stat" href="<%- url_for('/problems/') %>" data-problems="<%= problemCount %>">
+        <span class="home-dock-label">在线刷题</span>
+        <span class="home-dock-metric"><strong data-pb-count>0</strong><span>/ <%= problemCount %> 题</span></span>
+        <span class="home-dock-bar"><i data-pb-fill style="width:0"></i></span>
+      </a>
+
+      <a class="home-dock-slot home-dock-stat" href="<%- url_for('/review/') %>" data-review-dock>
+        <span class="home-dock-label">间隔复习</span>
+        <span class="home-dock-metric"><strong data-review-dock-num>0</strong><span data-review-dock-sub>项待复习</span></span>
+        <span class="home-dock-sub">错题本与跟练曲线 →</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="home-groups" aria-label="系统专栏">
+    <% groups.forEach(function (g) { const isEvenGrid = g.list.length === 2 || g.list.length === 4; %>
+    <div class="home-group">
+      <div class="home-group-head">
+        <h2><%= g.title %></h2>
+        <span class="home-group-count"><%= g.list.length %> 个专栏</span>
+      </div>
+      <div class="col-grid<%= isEvenGrid ? ' is-2col' : '' %>">
+        <% g.list.forEach(function (s) { const first = s.items[0]; %>
+        <article class="col-card" data-series="<%= s.key %>">
+          <div class="col-card-top">
+            <% if (s.lang) { %>
+            <span class="col-lang"><i class="gh-dot" style="background:<%= s.color || 'var(--muted)' %>"></i><%= s.lang %></span>
+            <% } else { %>
+            <span class="col-lang">专栏</span>
+            <% } %>
+            <span class="col-ratio"><span data-count>0</span> / <%= s.items.length %> 篇</span>
+          </div>
+          <h3 class="col-card-title"><a href="<%- url_for(s.path) %>"><%= s.name %></a></h3>
+          <p class="col-card-desc"><%= s.desc %></p>
+          <div class="col-card-foot">
+            <p class="col-card-next" data-next="<%= s.key %>">下一篇 <% if (first) { %><a href="<%- url_for(first.post.path) %>"><%= first.post.title %></a><% } else { %><span>敬请期待…</span><% } %></p>
+            <div class="col-progress" aria-hidden="true"><i data-bar-fill style="width:0"></i></div>
+          </div>
+        </article>
+        <% }) %>
+      </div>
+    </div>
+    <% }) %>
+  </section>
+
+  <section class="home-recent">
+    <div class="home-group-head">
+      <h2>最近更新</h2>
+      <a class="home-more-link" href="<%- url_for(config.archive_dir + '/') %>">全部 <%= site.posts.length %> 篇 →</a>
+    </div>
+    <%- partial('_partial/post-list', { posts: page.posts }) %>
+    <% if (page.next) { %><p class="gh-more"><a href="<%- url_for(page.next_link) %>">更多文章 →</a></p><% } %>
+  </section>
 </div>
 <script type="application/json" id="posts-data"><%- posts_json() %></script>
 <script type="application/json" id="problems-data"><%- problems_json() %></script>
 <script defer src="<%- asset_url('/js/review.js') %>"></script>
 
 <% } else { %>
-<div class="wrap">
-  <div class="layout-2col">
-    <section class="main-col">
-      <h2 class="sec-title"><span class="ui-term"><span class="c-accent">$</span> ls -lt posts/ <span class="c-muted">--page <%= page.current %></span></span><span class="ui-ios">全部文章 <span class="c-muted">第 <%= page.current %> 页</span></span></h2>
-      <%- partial('_partial/post-list', { posts: page.posts }) %>
-      <%- partial('_partial/pagination') %>
-    </section>
-
-    <aside class="side-col">
-      <% if (allSeries.length) { %>
-      <div class="side-box">
-        <h3 class="side-title"><span class="ui-term">$ next <span class="c-muted"># 每个专栏下一篇没读的</span></span><span class="ui-ios">每个专栏的下一篇</span></h3>
-        <ul class="next-list">
-          <% allSeries.forEach(function (s) { const first = s.items[0]; %>
-          <li data-next="<%= s.key %>">
-            <span class="next-series c-muted"><%= s.name %></span>
-            <% if (first) { %><a href="<%- url_for(first.post.path) %>"><%= first.post.title %></a><% } else { %><span class="c-muted">敬请期待…</span><% } %>
-          </li>
-          <% }) %>
-        </ul>
-      </div>
-      <% } %>
-
-      <div class="side-box">
-        <h3 class="side-title"><span class="ui-term"># tags</span><span class="ui-ios">标签</span></h3>
-        <div class="tag-cloud">
-          <% tags.each(function (t) { %><a href="<%- url_for(t.path) %>"><span class="ui-term">#</span><%= t.name %><sup><%= t.length %></sup></a><% }) %>
-          <% if (site.tags.length > TAG_LIMIT) { %><a class="tag-more" href="<%- url_for(config.tag_dir + '/') %>">更多 <%= site.tags.length - TAG_LIMIT %> 个 →</a><% } %>
-        </div>
-      </div>
-    </aside>
+<div class="wrap page">
+  <div class="home-group-head">
+    <h1 class="page-title">全部文章 <span class="c-muted">第 <%= page.current %> 页</span></h1>
   </div>
+  <%- partial('_partial/post-list', { posts: page.posts }) %>
+  <%- partial('_partial/pagination') %>
 </div>
 <% } %>
 <script type="application/json" id="series-data"><%- series_json() %></script>

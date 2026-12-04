@@ -140,7 +140,7 @@
     }).join('');
   }
 
-  // 首页：「学习动态」标题旁的待复习数
+  // 首页与足迹弹窗：待复习徽章 + 首页全景液态状态栏复习数
   function renderBadge(el, now) {
     const r = load(now);
     const n = r.due.length, w = r.wrong.length;
@@ -149,7 +149,27 @@
     el.hidden = false;
   }
 
-  const api = { INTERVALS, progress, collect, renderPage, renderBadge };
+  function renderDock(el, now) {
+    const r = load(now);
+    const numEl = el.querySelector('[data-review-dock-num]');
+    const subEl = el.querySelector('[data-review-dock-sub]');
+    if (!numEl || !subEl) return;
+    if (r.due.length) {
+      numEl.textContent = String(r.due.length);
+      subEl.textContent = r.wrong.length ? `项待复习 · 错题 ${r.wrong.length}` : '项今日到期';
+    } else if (r.wrong.length) {
+      numEl.textContent = String(r.wrong.length);
+      subEl.textContent = '道错题待攻克';
+    } else if (r.total) {
+      numEl.textContent = String(r.mastered.length);
+      subEl.textContent = `/ ${r.total} 已掌握`;
+    } else {
+      numEl.textContent = '0';
+      subEl.textContent = '项待复习';
+    }
+  }
+
+  const api = { INTERVALS, progress, collect, renderPage, renderBadge, renderDock };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     global.LTReview = api;
@@ -158,6 +178,7 @@
       const page = document.querySelector('[data-review-page]');
       if (page) renderPage(page, now);
       document.querySelectorAll('[data-review-badge]').forEach(el => renderBadge(el, now));
+      document.querySelectorAll('[data-review-dock]').forEach(el => renderDock(el, now));
     };
     if (document.prerendering) document.addEventListener('prerenderingchange', run, { once: true });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
